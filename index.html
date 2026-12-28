@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Portfolio Tracker — Overview &amp; Live Positions</title>
+<script src="https://cdn.tailwindcss.com/3.4.5"></script>
+<style>html,body{background:#0a0e14;margin:0}#boot{color:#94a3b8;font-family:monospace;padding:2rem}#err{color:#f87171;font-family:monospace;padding:1rem;white-space:pre-wrap}</style>
+</head>
+<body>
+<div id="root"><div id="boot">Loading portfolio tracker…</div></div>
+<div id="err"></div>
+<script>
+window.addEventListener("error", function (e) {
+  document.getElementById("err").textContent += "Error: " + e.message + "\n";
+});
+</script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+<script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+
+const React = window.React;
+const { useState, useEffect, useMemo, useRef } = React;
+const { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } = window.Recharts;
+
+/* ------------------------------ Portfolio data ------------------------------ */
+
+const RAW = [
+  ["3750", "Contemporary Amperex Technology", 0.005, "China", "HKD", "Tech/Growth"],
+  ["8001", "Itochu", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["8002", "Marubeni", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["8031", "Mitsui", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["8053", "Sumitomo", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["8058", "Mitsubishi", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["7270", "Subaru", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["6501", "Hitachi", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["6588", "Toshiba", 0.01, "Japan", "JPY", "Diversified Conglomerate"],
+  ["9888", "Baidu", 0.005, "China", "HKD", "Tech/Growth"],
+  ["1810", "Xiaomi", 0.005, "China", "HKD", "Tech/Growth"],
+  ["968", "Xinyi Solar", 0.005, "China", "HKD", "Energy"],
+  ["9988", "Alibaba", 0.005, "China", "HKD", "Tech/Growth"],
+  ["9880", "UBTech Robotics", 0.005, "China", "HKD", "Tech/Growth"],
+  ["2432", "Shenzhen Dobot", 0.005, "China", "HKD", "Tech/Growth"],
+  ["2590", "Beijing Geekplus", 0.005, "China", "HKD", "Tech/Growth"],
+  ["ARCC", "Ares Capital", 0.01, "USA", "USD", "BDC"],
+  ["CSWC", "Capital Southwest", 0.01, "USA", "USD", "BDC"],
+  ["HTGC", "Hercules Capitals", 0.01, "USA", "USD", "BDC"],
+  ["TSLX", "Sixth Street Specialty Lending", 0.01, "USA", "USD", "BDC"],
+  ["NEM", "Newmont Corporation", 0.02, "USA", "USD", "Commodities/Precious Metals"],
+  ["CENX", "Century Aluminium", 0.005, "USA", "USD", "Commodities/Precious Metals"],
+  ["ACS", "Actividades de Construcción y Servicios", 0.01, "Spain", "EUR", "Engineering"],
+  ["ALV", "Allianz SE", 0.01, "Germany", "EUR", "Insurance"],
+  ["ANA", "Acciona SA", 0.01, "Spain", "EUR", "Engineering"],
+  ["BALN", "Bâloise Holding AG", 0.01, "Switzerland", "CHF", "Insurance"],
+  ["BBVA", "Banco Bilbao Vizcaya Argentina", 0.01, "Spain", "EUR", "Banks"],
+  ["BNP", "BNP Baribas", 0.01, "France", "EUR", "Banks"],
+  ["CS", "AXA SA", 0.01, "France", "EUR", "Insurance"],
+  ["DBK", "Deutche Bank", 0.01, "Germany", "EUR", "Banks"],
+  ["G", "Assicurazioni Generali S.p.A.", 0.01, "Italy", "EUR", "Insurance"],
+  ["ISP", "Intesa SanPaolo", 0.01, "Italy", "EUR", "Banks"],
+  ["SAN", "Banco Santander", 0.01, "Spain", "EUR", "Banks"],
+  ["SLHN", "Swiss Life Holding AG", 0.01, "Switzerland", "CHF", "Insurance"],
+  ["TRE", "Tecnicas Reunidas SA", 0.01, "Spain", "EUR", "Engineering"],
+  ["UCG", "Unicredit", 0.01, "Italy", "EUR", "Banks"],
+  ["ZURN", "Zurich Insurance Group AG", 0.01, "Switzerland", "CHF", "Insurance"],
+  ["ABBN", "ABB", 0.01, "Switzerland", "CHF", "Industrial"],
+  ["SU", "Schneider Electric", 0.01, "France", "EUR", "Industrial"],
+  ["GLE", "Société Générale", 0.005, "France", "EUR", "Banks"],
+  ["AMUN", "Amundi", 0.01, "France", "EUR", "Financials"],
+  ["AZN", "AstraZeneca", 0.01, "UK", "GBP", "Healthcare"],
+  ["NOVN", "Novartis", 0.01, "Switzerland", "CHF", "Healthcare"],
+  ["SAN", "Sanofi", 0.01, "France", "EUR", "Healthcare"],
+  ["GSK", "GSK", 0.01, "UK", "GBP", "Healthcare"],
+  ["SHL", "Siemens Healthineers", 0.01, "Germany", "EUR", "Healthcare"],
+  ["BIM", "BioMerieux", 0.01, "France", "EUR", "Healthcare"],
+  ["AAPL", "Apple Inc.", 0.01, "USA", "USD", "Tech/Growth"],
+  ["GOOG", "Alphabet Inc Class C", 0.01, "USA", "USD", "Tech/Growth"],
+  ["MSFT", "Microsoft Corporation", 0.01, "USA", "USD", "Tech/Growth"],
+  ["ISRG", "Intuitive Surgical", 0.005, "USA", "USD", "Healthcare"],
+  ["BAX", "Baxter International", 0.005, "USA", "USD", "Healthcare"],
+  ["INTC", "Intel", 0.005, "USA", "USD", "Tech/Growth"],
+  ["BSKY", "BlackSky Technology", 0.005, "USA", "USD", "Tech/Growth"],
+  ["BRK.B", "Berkshire Hathaway", 0.01, "USA", "USD", "Value"],
+  ["AXP", "American Express Company", 0.01, "USA", "USD", "Value"],
+  ["NKE", "Nike", 0.005, "USA", "USD", "Value"],
+  ["TNK", "Teekay Tankers", 0.005, "USA", "USD", "Transportation"],
+  ["CMBT", "CMB Tech", 0.005, "USA", "USD", "Transportation"],
+  ["STNG", "Scorpio Tankers", 0.005, "USA", "USD", "Transportation"],
+  ["TEN", "Tsakos Energy Navigation", 0.005, "USA", "USD", "Transportation"],
+  ["NE", "Noble Corp", 0.005, "USA", "USD", "Energy"],
+  ["TEN", "Tenaris", 0.005, "USA", "USD", "Energy"],
+  ["SLB", "Schlumberger", 0.005, "USA", "USD", "Energy"],
+  ["WFRD", "Weatherford international", 0.005, "USA", "USD", "Energy"],
+  ["GEV", "GE Vernova", 0.005, "USA", "USD", "Energy"],
+  ["FSLR", "First Solar", 0.005, "USA", "USD", "Energy"],
+  ["NEE", "Nextera", 0.01, "USA", "USD", "Utilities"],
+  ["SO", "Southern Company", 0.01, "USA", "USD", "Utilities"],
+  ["DUK", "Duke Energy", 0.01, "USA", "USD", "Utilities"],
+  ["AEP", "American Electric", 0.01, "USA", "USD", "Utilities"],
+  ["SRE", "Sempra", 0.005, "USA", "USD", "Utilities"],
+  ["ETR", "Entergy", 0.005, "USA", "USD", "Utilities"],
+  ["XEL", "Xcel Energy", 0.005, "USA", "USD", "Utilities"],
+  ["EXC", "Exelon", 0.005, "USA", "USD", "Utilities"],
+  ["STRL", "Sterling Infrastructure", 0.005, "USA", "USD", "Engineering"],
+];
+
+/* ------------------------------ Static reference data ------------------------------ */
+
+const FX = { USD: 1, EUR: 1.0835, JPY: 0.00624, HKD: 0.128, GBP: 1.27, CHF: 1.13 };
+
+const EXCHANGES = {
+  Japan:      { suffix: ".T",  name: "Tokyo",          tz: 9,  open: 9 * 60,      close: 15 * 60 + 30 },
+  China:      { suffix: ".HK", name: "Hong Kong",      tz: 8,  open: 9 * 60 + 30, close: 16 * 60 },
+  USA:        { suffix: "",    name: "NYSE / NASDAQ",  tz: -5, open: 9 * 60 + 30, close: 16 * 60 },
+  France:     { suffix: ".PA", name: "Euronext Paris", tz: 1,  open: 9 * 60,      close: 17 * 60 + 30 },
+  Germany:    { suffix: ".DE", name: "XETRA",          tz: 1,  open: 9 * 60,      close: 17 * 60 + 30 },
+  Spain:      { suffix: ".MC", name: "BME Madrid",     tz: 1,  open: 9 * 60,      close: 17 * 60 + 30 },
+  Italy:      { suffix: ".MI", name: "Borsa Italiana", tz: 1,  open: 9 * 60,      close: 17 * 60 + 30 },
+  Switzerland:{ suffix: ".SW", name: "SIX Swiss",      tz: 1,  open: 9 * 60,      close: 17 * 60 + 30 },
+  UK:         { suffix: ".L",  name: "LSE London",     tz: 0,  open: 8 * 60,      close: 16 * 60 + 30 },
+};
+
+const TAG_COLORS = {
+  "Tech/Growth": "#38bdf8",
+  "Diversified Conglomerate": "#a78bfa",
+  "BDC": "#fbbf24",
+  "Commodities/Precious Metals": "#f59e0b",
+  "Engineering": "#fb923c",
+  "Insurance": "#34d399",
+  "Banks": "#22d3ee",
+  "Industrial": "#94a3b8",
+  "Financials": "#4ade80",
+  "Healthcare": "#f472b6",
+  "Value": "#c084fc",
+  "Transportation": "#2dd4bf",
+  "Energy": "#f87171",
+  "Utilities": "#60a5fa",
+};
+
+/* Price overrides matching the reference screenshot */
+const PRICE_OVERRIDES = {
+  "NEM-USA": 112.0, "8001-Japan": 2361, "8002-Japan": 4838, "8031-Japan": 4795,
+  "8053-Japan": 1687, "8058-Japan": 5422, "7270-Japan": 2799,
+};
+
+/* Dividend data: annual DPS in local currency, payments per year, typical ex-div months.
+   Grounded on recent declared figures where available (NEM, MSFT, AAPL, AXA, ALV, Marubeni,
+   DUK, SO, NEE, AZN); all other entries are indicative estimates. Ex-dates are approximated
+   to mid-month and marked "~" in the UI. Non-payers are absent from the map. */
+const DIVS = {
+  "ARCC-USA-BDC": { annual: 1.92, freq: 4, months: [3, 6, 9, 12] },
+  "CSWC-USA-BDC": { annual: 2.48, freq: 4, months: [3, 6, 9, 12] },
+  "HTGC-USA-BDC": { annual: 1.68, freq: 4, months: [3, 6, 9, 12] },
+  "TSLX-USA-BDC": { annual: 2.28, freq: 4, months: [3, 6, 9, 12] },
+  "NEM-USA-Commodities/Precious Metals": { annual: 1.04, freq: 4, months: [3, 6, 9, 11] },
+  "AAPL-USA-Tech/Growth": { annual: 1.08, freq: 4, months: [2, 5, 8, 11] },
+  "GOOG-USA-Tech/Growth": { annual: 0.84, freq: 4, months: [3, 6, 9, 12] },
+  "MSFT-USA-Tech/Growth": { annual: 3.92, freq: 4, months: [2, 5, 8, 11] },
+  "AXP-USA-Value": { annual: 3.28, freq: 4, months: [1, 4, 7, 10] },
+  "NKE-USA-Value": { annual: 1.60, freq: 4, months: [3, 6, 9, 12] },
+  "BAX-USA-Healthcare": { annual: 1.16, freq: 4, months: [3, 6, 9, 12] },
+  "TNK-USA-Transportation": { annual: 1.00, freq: 4, months: [3, 6, 9, 12] },
+  "CMBT-USA-Transportation": { annual: 0.60, freq: 4, months: [3, 6, 9, 12] },
+  "STNG-USA-Transportation": { annual: 1.60, freq: 4, months: [3, 6, 9, 12] },
+  "TEN-USA-Transportation": { annual: 1.50, freq: 4, months: [3, 6, 9, 12] },
+  "TEN-USA-Energy": { annual: 1.80, freq: 2, months: [5, 11] },
+  "NE-USA-Energy": { annual: 2.00, freq: 4, months: [3, 6, 9, 12] },
+  "SLB-USA-Energy": { annual: 1.14, freq: 4, months: [2, 5, 8, 11] },
+  "GEV-USA-Energy": { annual: 1.00, freq: 4, months: [3, 6, 9, 12] },
+  "NEE-USA-Utilities": { annual: 2.49, freq: 4, months: [3, 6, 9, 12] },
+  "SO-USA-Utilities": { annual: 3.04, freq: 4, months: [2, 5, 8, 11] },
+  "DUK-USA-Utilities": { annual: 4.34, freq: 4, months: [2, 5, 8, 11] },
+  "AEP-USA-Utilities": { annual: 3.72, freq: 4, months: [2, 5, 8, 11] },
+  "SRE-USA-Utilities": { annual: 2.58, freq: 4, months: [3, 6, 9, 12] },
+  "ETR-USA-Utilities": { annual: 2.40, freq: 4, months: [2, 5, 8, 11] },
+  "XEL-USA-Utilities": { annual: 2.28, freq: 4, months: [3, 6, 9, 12] },
+  "EXC-USA-Utilities": { annual: 1.60, freq: 4, months: [3, 6, 9, 12] },
+  "8001-Japan-Diversified Conglomerate": { annual: 110, freq: 2, months: [3, 9] },
+  "8002-Japan-Diversified Conglomerate": { annual: 107.5, freq: 2, months: [3, 9] },
+  "8031-Japan-Diversified Conglomerate": { annual: 90, freq: 2, months: [3, 9] },
+  "8053-Japan-Diversified Conglomerate": { annual: 85, freq: 2, months: [3, 9] },
+  "8058-Japan-Diversified Conglomerate": { annual: 80, freq: 2, months: [3, 9] },
+  "7270-Japan-Diversified Conglomerate": { annual: 70, freq: 2, months: [3, 9] },
+  "6501-Japan-Diversified Conglomerate": { annual: 50, freq: 2, months: [3, 9] },
+  "3750-China-Tech/Growth": { annual: 1.60, freq: 1, months: [6] },
+  "9888-China-Tech/Growth": { annual: 1.60, freq: 1, months: [6] },
+  "1810-China-Tech/Growth": { annual: 0.70, freq: 1, months: [6] },
+  "968-China-Energy": { annual: 0.50, freq: 2, months: [4, 9] },
+  "9988-China-Tech/Growth": { annual: 8.00, freq: 1, months: [7] },
+  "ACS-Spain-Engineering": { annual: 1.90, freq: 2, months: [2, 7] },
+  "ALV-Germany-Insurance": { annual: 17.10, freq: 1, months: [5] },
+  "ANA-Spain-Engineering": { annual: 4.00, freq: 2, months: [1, 7] },
+  "BALN-Switzerland-Insurance": { annual: 7.60, freq: 1, months: [4] },
+  "BBVA-Spain-Banks": { annual: 0.70, freq: 2, months: [4, 10] },
+  "BNP-France-Banks": { annual: 4.60, freq: 1, months: [5] },
+  "CS-France-Insurance": { annual: 2.32, freq: 1, months: [5] },
+  "DBK-Germany-Banks": { annual: 0.70, freq: 1, months: [5] },
+  "G-Italy-Insurance": { annual: 1.43, freq: 1, months: [4] },
+  "ISP-Italy-Banks": { annual: 0.35, freq: 2, months: [5, 11] },
+  "SAN-Spain-Banks": { annual: 0.22, freq: 2, months: [5, 11] },
+  "SLHN-Switzerland-Insurance": { annual: 33.0, freq: 1, months: [4] },
+  "TRE-Spain-Engineering": { annual: 0.55, freq: 1, months: [7] },
+  "UCG-Italy-Banks": { annual: 0.70, freq: 1, months: [4] },
+  "ZURN-Switzerland-Insurance": { annual: 30.0, freq: 1, months: [4] },
+  "ABBN-Switzerland-Industrial": { annual: 0.90, freq: 1, months: [4] },
+  "SU-France-Industrial": { annual: 3.85, freq: 1, months: [5] },
+  "GLE-France-Banks": { annual: 1.09, freq: 1, months: [5] },
+  "AMUN-France-Financials": { annual: 4.20, freq: 1, months: [5] },
+  "AZN-UK-Healthcare": { annual: 2.60, freq: 2, months: [2, 8] },
+  "NOVN-Switzerland-Healthcare": { annual: 3.50, freq: 1, months: [3] },
+  "SAN-France-Healthcare": { annual: 4.00, freq: 1, months: [5] },
+  "GSK-UK-Healthcare": { annual: 0.64, freq: 4, months: [2, 5, 8, 11] },
+  "SHL-Germany-Healthcare": { annual: 0.95, freq: 1, months: [2] },
+  "BIM-France-Healthcare": { annual: 0.85, freq: 1, months: [6] },
+};
+
+function nextDividend(r) {
+  const d = DIVS[r.ticker + "-" + r.country + "-" + r.tag];
+  if (!d) return null;
+  const now = new Date();
+  const candidates = [];
+  for (let y = now.getFullYear(); y <= now.getFullYear() + 1; y++) {
+    d.months.forEach((m) => candidates.push(new Date(y, m - 1, 15)));
+  }
+  candidates.sort((a, b) => a - b);
+  const next = candidates.find((dt) => dt > now) || candidates[candidates.length - 1];
+  return { annual: d.annual, freq: d.freq, perShare: d.annual / d.freq, next };
+}
+
+/* ------------------------------ Helpers ------------------------------ */
+
+function hash(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return h;
+}
+function seeded(key, salt) {
+  return (hash(key + "|" + salt) % 100000) / 100000;
+}
+
+function basePrice(ticker, country) {
+  const override = PRICE_OVERRIDES[ticker + "-" + country];
+  if (override) return override;
+  const r = seeded(ticker + country, "price");
+  if (country === "Japan") return Math.round(400 + r * 5200);
+  if (country === "China") return Math.round((8 + r * 320) * 100) / 100;
+  return Math.round((8 + r * 380) * 100) / 100;
+}
+
+function enrich(row, i) {
+  const [ticker, name, weight, country, ccy, tag] = row;
+  const key = ticker + "-" + name;
+  const price = basePrice(ticker, country);
+  const dayBase = (seeded(key, "d") - 0.5) * 7; // -3.5% .. +3.5%
+  const prevClose = price / (1 + dayBase / 100);
+  return {
+    id: i,
+    ticker, name, weight, country, ccy, tag,
+    price,
+    prevClose,
+    mtd: (seeded(key, "m") - 0.5) * 14,
+    qtd: (seeded(key, "q") - 0.5) * 26,
+    ytd: (seeded(key, "y") - 0.5) * 40,
+    fxDay: (seeded(ccy, "fx") - 0.5) * 0.8, // currency day move in %
+    dir: 0,
+  };
+}
+
+function marketStatus(country, now) {
+  const ex = EXCHANGES[country] || EXCHANGES.USA;
+  const utcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  let local = (utcMin + ex.tz * 60) % 1440;
+  if (local < 0) local += 1440;
+  const secs = now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
+  const localSecs = ((secs + ex.tz * 3600) % 86400 + 86400) % 86400;
+  const hh = String(Math.floor(localSecs / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((localSecs % 3600) / 60)).padStart(2, "0");
+  const ss = String(localSecs % 60).padStart(2, "0");
+  if (local >= ex.open && local <= ex.close) {
+    return { status: "OPEN", label: `Live ${hh}:${mm}:${ss}`, ex: ex.name };
+  }
+  if (local >= ex.open - 240 && local < ex.open) {
+    return { status: "PRE", label: `Pre-market ${hh}:${mm}`, ex: ex.name };
+  }
+  const closeH = String(Math.floor(ex.close / 60)).padStart(2, "0");
+  const closeM = String(ex.close % 60).padStart(2, "0");
+  return { status: "CLOSED", label: `${closeH}:${closeM} GMT${ex.tz >= 0 ? "+" : ""}${ex.tz}`, ex: ex.name };
+}
+
+const fmtPrice = (p, ccy) =>
+  p.toLocaleString("en-US", { minimumFractionDigits: ccy === "JPY" ? 0 : 2, maximumFractionDigits: ccy === "JPY" ? 0 : 2 });
+
+const fmtPct = (v) => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+
+function PerfCell({ local, usd }) {
+  const cls = local >= 0 ? "text-emerald-400" : "text-rose-400";
+  const usdCls = usd >= 0 ? "text-emerald-500/70" : "text-rose-500/70";
+  return (
+    <div className="text-right font-mono">
+      <div className={cls + " text-sm font-semibold"}>{fmtPct(local)}</div>
+      <div className={usdCls + " text-[11px]"}>{fmtPct(usd)}</div>
+    </div>
+  );
+}
+
+/* ------------------------------ App ------------------------------ */
+
+function App() {
+  const [rows, setRows] = useState(() => RAW.map(enrich));
+  const [now, setNow] = useState(() => new Date());
+  const [syncTime, setSyncTime] = useState(() => new Date());
+  const [live, setLive] = useState(true);
+  const [tab, setTab] = useState("positions");
+  const [search, setSearch] = useState("");
+  const [tagFilter, setTagFilter] = useState("All");
+  const [countryFilter, setCountryFilter] = useState("All");
+  const [sort, setSort] = useState({ key: "weight", dir: -1 });
+  const fileRef = useRef(null);
+
+  /* Simulated live feed */
+  useEffect(() => {
+    const clock = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(clock);
+  }, []);
+
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => {
+      setRows((rs) =>
+        rs.map((r) => {
+          if (r.marketClosed) return r;
+          const delta = (Math.random() - 0.5) * 0.005;
+          const price = Math.max(0.01, r.price * (1 + delta));
+          return { ...r, price, dir: delta >= 0 ? 1 : -1 };
+        })
+      );
+      setSyncTime(new Date());
+    }, 2500);
+    return () => clearInterval(t);
+  }, [live]);
+
+  /* Derived rows with performance */
+  const derived = useMemo(() => {
+    return rows.map((r) => {
+      const day = (r.price / r.prevClose - 1) * 100;
+      const usd = (x) => ((1 + x / 100) * (1 + r.fxDay / 100) - 1) * 100;
+      const mkt = marketStatus(r.country, now);
+      return { ...r, day, dayUsd: usd(day), mtdUsd: usd(r.mtd), qtdUsd: usd(r.qtd), ytdUsd: usd(r.ytd), mkt, div: nextDividend(r) };
+    });
+  }, [rows, now]);
+
+  const tags = useMemo(() => ["All", ...Array.from(new Set(rows.map((r) => r.tag))).sort()], [rows]);
+  const countries = useMemo(() => ["All", ...Array.from(new Set(rows.map((r) => r.country))).sort()], [rows]);
+
+  const filtered = useMemo(() => {
+    let out = derived.filter(
+      (r) =>
+        (tagFilter === "All" || r.tag === tagFilter) &&
+        (countryFilter === "All" || r.country === countryFilter) &&
+        (search === "" ||
+          r.ticker.toLowerCase().includes(search.toLowerCase()) ||
+          r.name.toLowerCase().includes(search.toLowerCase()))
+    );
+    const { key, dir } = sort;
+    out = [...out].sort((a, b) => {
+      let va, vb;
+      if (key === "ticker") { va = a.ticker; vb = b.ticker; return va.localeCompare(vb) * dir; }
+      if (key === "name") { va = a.name; vb = b.name; return va.localeCompare(vb) * dir; }
+      if (key === "price") { va = a.price; vb = b.price; }
+      else if (key === "day") { va = a.day; vb = b.day; }
+      else if (key === "mtd") { va = a.mtd; vb = b.mtd; }
+      else if (key === "qtd") { va = a.qtd; vb = b.qtd; }
+      else if (key === "ytd") { va = a.ytd; vb = b.ytd; }
+      else { va = a.weight; vb = b.weight; }
+      return (va - vb) * dir;
+    });
+    return out;
+  }, [derived, search, tagFilter, countryFilter, sort]);
+
+  /* KPIs */
+  const kpis = useMemo(() => {
+    const totalW = derived.reduce((s, r) => s + r.weight, 0);
+    const wDay = derived.reduce((s, r) => s + r.day * r.weight, 0) / (totalW || 1);
+    const adv = derived.filter((r) => r.day > 0).length;
+    const dec = derived.filter((r) => r.day < 0).length;
+    const best = derived.reduce((a, b) => (b.day > a.day ? b : a), derived[0]);
+    const worst = derived.reduce((a, b) => (b.day < a.day ? b : a), derived[0]);
+    return { totalW, wDay, adv, dec, best, worst, count: derived.length };
+  }, [derived]);
+
+  const allocTag = useMemo(() => {
+    const m = {};
+    derived.forEach((r) => { m[r.tag] = (m[r.tag] || 0) + r.weight; });
+    return Object.entries(m).map(([name, value]) => ({ name, value: +(value * 100).toFixed(2) })).sort((a, b) => b.value - a.value);
+  }, [derived]);
+
+  const allocCountry = useMemo(() => {
+    const m = {};
+    derived.forEach((r) => { m[r.country] = (m[r.country] || 0) + r.weight; });
+    return Object.entries(m).map(([name, value]) => ({ name, value: +(value * 100).toFixed(2) })).sort((a, b) => b.value - a.value);
+  }, [derived]);
+
+  const allocCcy = useMemo(() => {
+    const m = {};
+    derived.forEach((r) => { m[r.ccy] = (m[r.ccy] || 0) + r.weight; });
+    return Object.entries(m).map(([name, value]) => ({ name, value: +(value * 100).toFixed(2) })).sort((a, b) => b.value - a.value);
+  }, [derived]);
+
+  function toggleSort(key) {
+    setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: -1 }));
+  }
+
+  function exportCsv() {
+    const header = "Ticker,Name,Weight,Country,CCY,Tag,Price,1D %,MTD %,QTD %\n";
+    const body = derived
+      .map((r) =>
+        [r.ticker, `"${r.name.replace(/"/g, '""')}"`, r.weight, r.country, r.ccy, `"${r.tag}"`,
+          r.price.toFixed(2), r.day.toFixed(2), r.mtd.toFixed(2), r.qtd.toFixed(2)].join(",")
+      )
+      .join("\n");
+    const blob = new Blob([header + body], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "portfolio.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function importCsv(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const lines = String(reader.result).trim().split(/\r?\n/);
+        const parsed = lines.slice(1).map((l) => {
+          const c = l.split(",").map((s) => s.trim().replace(/^"|"$/g, ""));
+          return [c[0], c[1], parseFloat(c[2]) || 0, c[3] || "USA", c[4] || "USD", c[5] || "Other"];
+        }).filter((r) => r[0] && r[1]);
+        if (parsed.length) setRows(parsed.map(enrich));
+      } catch (err) { /* ignore malformed files */ }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  const SortHead = ({ label, k, className }) => (
+    <th onClick={() => toggleSort(k)} className={"px-3 py-2 cursor-pointer select-none hover:text-slate-200 " + (className || "")}>
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <span className="text-slate-600 text-[10px]">{sort.key === k ? (sort.dir === 1 ? "▲" : "▼") : "⇅"}</span>
+      </span>
+    </th>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#0a0e14] text-slate-300 font-sans">
+      {/* Header */}
+      <header className="border-b border-slate-800 bg-[#0d1117] px-5 py-3 flex flex-wrap items-center gap-3">
+        <button className="text-slate-400 hover:text-slate-200 text-xl leading-none px-1">☰</button>
+        <div className="mr-auto">
+          <h1 className="text-white font-bold text-lg tracking-tight">
+            Portfolio <span className="text-slate-600 font-normal">/</span> Overview &amp; Live Positions
+          </h1>
+          <div className="text-[11px] text-slate-500 font-mono">
+            Model portfolio · Sync {syncTime.toTimeString().slice(0, 8)} ·{" "}
+            <span className="text-amber-400/80">simulated price feed</span>
+          </div>
+        </div>
+        <button
+          onClick={() => setLive((l) => !l)}
+          className={"text-xs px-3 py-1.5 rounded border font-medium " + (live
+            ? "border-emerald-700 text-emerald-400 bg-emerald-950/40"
+            : "border-slate-700 text-slate-400 bg-slate-900")}
+        >
+          {live ? "● Live" : "❚❚ Paused"}
+        </button>
+        <button onClick={() => fileRef.current && fileRef.current.click()}
+          className="text-xs px-3 py-1.5 rounded border border-slate-700 text-slate-300 bg-slate-900 hover:bg-slate-800 flex items-center gap-1.5">
+          ⇪ Import CSV
+        </button>
+        <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={importCsv} />
+        <button onClick={exportCsv}
+          className="text-xs px-3 py-1.5 rounded bg-sky-500 text-slate-950 font-semibold hover:bg-sky-400 flex items-center gap-1.5">
+          ⇩ Export CSV
+        </button>
+      </header>
+
+      {/* KPI cards */}
+      <div className="px-5 pt-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        {[
+          { label: "Positions", value: kpis.count, sub: `${countries.length - 1} countries` },
+          { label: "Total weight", value: (kpis.totalW * 100).toFixed(1) + "%", sub: "of model" },
+          { label: "Weighted 1D", value: fmtPct(kpis.wDay), sub: "USD-converted", color: kpis.wDay >= 0 ? "text-emerald-400" : "text-rose-400" },
+          { label: "Advancers / Decliners", value: `${kpis.adv} / ${kpis.dec}`, sub: "today" },
+          { label: "Top gainer", value: kpis.best ? kpis.best.ticker : "—", sub: kpis.best ? fmtPct(kpis.best.day) : "", color: "text-emerald-400" },
+          { label: "Top loser", value: kpis.worst ? kpis.worst.ticker : "—", sub: kpis.worst ? fmtPct(kpis.worst.day) : "", color: "text-rose-400" },
+        ].map((k) => (
+          <div key={k.label} className="bg-[#11161d] border border-slate-800 rounded-lg px-4 py-3">
+            <div className="text-[10px] uppercase tracking-wider text-slate-500">{k.label}</div>
+            <div className={"text-xl font-bold font-mono mt-0.5 " + (k.color || "text-white")}>{k.value}</div>
+            <div className="text-[11px] text-slate-500 font-mono">{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Tabs */}
+      <div className="px-5 mt-4 flex gap-2">
+        {[["positions", "Positions"], ["allocation", "Allocation"]].map(([k, label]) => (
+          <button key={k} onClick={() => setTab(k)}
+            className={"px-4 py-1.5 rounded-t-lg text-sm font-medium border-b-2 " + (tab === k
+              ? "bg-[#11161d] border-sky-400 text-white"
+              : "border-transparent text-slate-500 hover:text-slate-300")}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "positions" ? (
+        <div className="px-5 pb-6">
+          {/* Filters */}
+          <div className="bg-[#11161d] border border-slate-800 rounded-b-lg rounded-tr-lg p-3 flex flex-wrap gap-2 items-center">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search ticker or name…"
+              className="bg-[#0a0e14] border border-slate-700 rounded px-3 py-1.5 text-sm text-slate-200 outline-none focus:border-sky-500 w-64"
+            />
+            <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}
+              className="bg-[#0a0e14] border border-slate-700 rounded px-2 py-1.5 text-sm text-slate-300 outline-none">
+              {tags.map((t) => <option key={t}>{t}</option>)}
+            </select>
+            <select value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)}
+              className="bg-[#0a0e14] border border-slate-700 rounded px-2 py-1.5 text-sm text-slate-300 outline-none">
+              {countries.map((c) => <option key={c}>{c}</option>)}
+            </select>
+            <span className="text-xs text-slate-500 ml-auto font-mono">{filtered.length} of {derived.length} positions</span>
+          </div>
+
+          {/* Table */}
+          <div className="border border-slate-800 border-t-0 rounded-b-lg overflow-auto max-h-[65vh] bg-[#0d1117]">
+            <table className="w-full text-sm border-collapse">
+              <thead className="sticky top-0 bg-[#11161d] text-slate-400 text-xs uppercase tracking-wider z-10">
+                <tr className="border-b border-slate-800">
+                  <SortHead label="Ticker" k="ticker" className="text-left" />
+                  <SortHead label="Security / Classification" k="name" className="text-left" />
+                  <SortHead label="Weight" k="weight" className="text-right" />
+                  <SortHead label="Live Price" k="price" className="text-right" />
+                  <th className="px-3 py-2 text-left">Market &amp; Timestamp</th>
+                  <SortHead label="1D USD" k="day" className="text-right" />
+                  <SortHead label="MTD" k="mtd" className="text-right" />
+                  <SortHead label="QTD" k="qtd" className="text-right" />
+                  <SortHead label="YTD" k="ytd" className="text-right" />
+                  <th className="px-3 py-2 text-right">Next Dividend<span className="block normal-case text-[10px] text-slate-600">per share · est. ex-date</span></th>
+                  <th className="px-3 py-2 text-right">Frequency<span className="block normal-case text-[10px] text-slate-600">payments / year</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((r) => {
+                  const ex = EXCHANGES[r.country] || EXCHANGES.USA;
+                  const statusCls = r.mkt.status === "OPEN" ? "text-emerald-400"
+                    : r.mkt.status === "PRE" ? "text-amber-400" : "text-slate-500";
+                  return (
+                    <tr key={r.id} className="border-b border-slate-800/60 hover:bg-slate-800/20">
+                      <td className="px-3 py-2.5 align-top">
+                        <div className="text-sky-400 font-bold font-mono">{r.ticker}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">{r.ticker}{ex.suffix}</div>
+                      </td>
+                      <td className="px-3 py-2.5 align-top max-w-[280px]">
+                        <div className="text-slate-100 font-medium truncate">{r.name}</div>
+                        <div className="text-[11px] text-slate-500">{r.country} · {r.ccy} · {r.tag}</div>
+                      </td>
+                      <td className="px-3 py-2.5 align-top text-right font-mono">
+                        <div className="text-white font-semibold">{(r.weight * 100).toFixed(2)}%</div>
+                      </td>
+                      <td className="px-3 py-2.5 align-top text-right font-mono">
+                        <div className={r.dir > 0 ? "text-emerald-400" : r.dir < 0 ? "text-rose-400" : "text-slate-100"}>
+                          {r.dir > 0 ? "▲ " : r.dir < 0 ? "▼ " : ""}{fmtPrice(r.price, r.ccy)} <span className="text-slate-500 text-xs">{r.ccy}</span>
+                        </div>
+                        {r.ccy !== "USD" && <div className="text-[11px] text-slate-500">FX {FX[r.ccy]}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 align-top">
+                        <div className={statusCls + " text-xs font-bold font-mono"}>{r.mkt.status} <span className="text-slate-400 font-normal">· {r.mkt.ex}</span></div>
+                        <div className="text-[11px] text-slate-500 font-mono">{r.mkt.label}</div>
+                      </td>
+                      <td className="px-3 py-2.5 align-top"><PerfCell local={r.day} usd={r.dayUsd} /></td>
+                      <td className="px-3 py-2.5 align-top"><PerfCell local={r.mtd} usd={r.mtdUsd} /></td>
+                      <td className="px-3 py-2.5 align-top"><PerfCell local={r.qtd} usd={r.qtdUsd} /></td>
+                      <td className="px-3 py-2.5 align-top"><PerfCell local={r.ytd} usd={r.ytdUsd} /></td>
+                      <td className="px-3 py-2.5 align-top text-right font-mono">
+                        {r.div ? (
+                          <div>
+                            <div className="text-slate-100 text-sm font-semibold">
+                              {r.div.perShare.toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="text-slate-500 text-xs font-normal">{r.ccy}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              ex ~{r.div.next.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                            </div>
+                            <div className="text-[11px] text-emerald-500/80">yield {((r.div.annual / r.price) * 100).toFixed(1)}%</div>
+                          </div>
+                        ) : (
+                          <div className="text-slate-600">—<div className="text-[11px]">no dividend</div></div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 align-top text-right font-mono">
+                        {r.div ? (
+                          <div>
+                            <div className="text-slate-100 text-sm font-semibold">
+                              {r.div.freq === 1 ? "Annual" : r.div.freq === 2 ? "Semi-annual" : r.div.freq === 4 ? "Quarterly" : r.div.freq + "×/yr"}
+                            </div>
+                            <div className="text-[11px] text-slate-500">{r.div.freq} payment{r.div.freq > 1 ? "s" : ""} / year</div>
+                          </div>
+                        ) : (
+                          <div className="text-slate-600">—</div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filtered.length === 0 && (
+                  <tr><td colSpan={11} className="px-3 py-10 text-center text-slate-500">No positions match the filters.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-2">
+            Each performance cell shows local-currency return (top) and USD-converted return (bottom). Prices are simulated for demonstration; connect a market data provider for live quotes.
+            Dividend amounts and ex-dates are indicative: recent declared figures where available, estimates otherwise (~ = approximated date). Non-payers and suspended dividends show "—".
+          </p>
+        </div>
+      ) : (
+        /* Allocation tab */
+        <div className="px-5 pb-6 grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="bg-[#11161d] border border-slate-800 rounded-lg p-4">
+            <h3 className="text-white font-semibold text-sm mb-2">By sector / tag</h3>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={allocTag} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} stroke="none">
+                    {allocTag.map((e) => <Cell key={e.name} fill={TAG_COLORS[e.name] || "#64748b"} />)}
+                  </Pie>
+                  <Tooltip formatter={(v) => v + "%"} contentStyle={{ background: "#0d1117", border: "1px solid #1e293b", fontSize: 12 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
+              {allocTag.map((e) => (
+                <span key={e.name} className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ background: TAG_COLORS[e.name] || "#64748b" }} />
+                  {e.name} {e.value}%
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="bg-[#11161d] border border-slate-800 rounded-lg p-4">
+            <h3 className="text-white font-semibold text-sm mb-2">By country</h3>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={allocCountry} margin={{ left: -20, right: 10 }}>
+                  <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                  <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} unit="%" />
+                  <Tooltip formatter={(v) => v + "%"} contentStyle={{ background: "#0d1117", border: "1px solid #1e293b", fontSize: 12 }} />
+                  <Bar dataKey="value" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div className="bg-[#11161d] border border-slate-800 rounded-lg p-4">
+            <h3 className="text-white font-semibold text-sm mb-2">By currency</h3>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={allocCcy} margin={{ left: -20, right: 10 }}>
+                  <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                  <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} unit="%" />
+                  <Tooltip formatter={(v) => v + "%"} contentStyle={{ background: "#0d1117", border: "1px solid #1e293b", fontSize: 12 }} />
+                  <Bar dataKey="value" fill="#a78bfa" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(React.createElement(App));
+
+</script>
+</body>
+</html>
